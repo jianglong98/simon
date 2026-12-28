@@ -32,22 +32,24 @@
 
     <script>
         let isPlaying = false;
+        let shuffleBag = [];
+        let consecutiveErrors = 0;
+        let hasStartedSong = false;
         // Reuse a single Audio object for better iOS compatibility
         const audioPlayer = new Audio();
         
         // Playlist of music files in the /music directory
-        // TODO: Update these filenames to match the actual .wav files in your /music folder
         const playlist = [
-            'music/message_1.wav',
-            'music/message_2.wav',
-            'music/message_3.wav',
-            'music/message_4.wav',
-            'music/message_5.wav',
-            'music/message_6.wav',
-            'music/message_7.wav',
-            'music/message_8.wav',
-            'music/message_9.wav',
-            'music/message_10.wav'
+            'music/message_1.mp3',
+            'music/message_2.mp3',
+            'music/message_3.mp3',
+            'music/message_4.mp3',
+            'music/message_5.mp3',
+            'music/message_6.mp3',
+            'music/message_7.mp3',
+            'music/message_8.mp3',
+            'music/message_9.mp3',
+            'music/message_10.mp3'
         ];
 
         const musicBtn = document.getElementById('musicBtn');
@@ -73,12 +75,34 @@
         
         // Setup event listeners for the audio player
         audioPlayer.onended = function() {
-            if (isPlaying) playRandomSong();
+            hasStartedSong = false;
+            if (isPlaying) playNextSong();
         };
-        
+
+        audioPlayer.onplaying = function() {
+            consecutiveErrors = 0;
+            if (audioPlayer.src) showNowPlaying(audioPlayer.src);
+        };
+
         audioPlayer.onerror = function(e) {
             console.log("Audio error:", e);
-            if (isPlaying) setTimeout(playRandomSong, 1000);
+            if (!isPlaying) return;
+            consecutiveErrors++;
+            if (consecutiveErrors >= playlist.length) {
+                // Every song failed: stop instead of looping forever.
+                isPlaying = false;
+                hasStartedSong = false;
+                musicBtn.style.opacity = '0.7';
+                musicNotes.classList.remove('playing');
+                nowPlayingToast.textContent = 'Music could not be loaded';
+                nowPlayingToast.classList.add('show');
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    nowPlayingToast.classList.remove('show');
+                }, 3000);
+                return;
+            }
+            setTimeout(playNextSong, 1000);
         };
             
         function showNowPlaying(songPath) {
@@ -95,24 +119,36 @@
             }, 3000);
         }
 
-        function playRandomSong() {
-            if (playlist.length === 0) return;
+        function nextSongPath() {
+            // Shuffle bag: play every song once before any repeats.
+            if (shuffleBag.length === 0) {
+                shuffleBag = playlist.slice();
+                for (let i = shuffleBag.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [shuffleBag[i], shuffleBag[j]] = [shuffleBag[j], shuffleBag[i]];
+                }
+            }
+            return shuffleBag.pop();
+        }
 
-            // Pick a random song
-            const randomIndex = Math.floor(Math.random() * playlist.length);
-            const songPath = playlist[randomIndex];
-            
-            audioPlayer.src = songPath;
+        function playNextSong() {
+            if (playlist.length === 0) return;
+            audioPlayer.src = nextSongPath();
             audioPlayer.volume = 0.5;
-            
+            hasStartedSong = true;
             audioPlayer.play().catch(e => console.log("Audio play failed:", e));
-            showNowPlaying(songPath);
         }
         
         musicBtn.addEventListener('click', function() {
             if (!isPlaying) {
                 isPlaying = true;
-                playRandomSong();
+                consecutiveErrors = 0;
+                if (hasStartedSong && audioPlayer.src) {
+                    // Resume the paused song instead of starting a new one.
+                    audioPlayer.play().catch(e => console.log("Audio play failed:", e));
+                } else {
+                    playNextSong();
+                }
                 musicBtn.style.opacity = '1';
                 musicNotes.classList.add('playing');
             } else {

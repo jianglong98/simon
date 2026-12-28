@@ -39,11 +39,6 @@ if command -v git &> /dev/null && [ -d .git ]; then
         sed -i "s/\*\*Last Updated:\*\* .*/\*\*Last Updated:\*\* $TIMESTAMP/" "$DIR/README.md"
     fi
 
-    # Ensure music folder is removed from git tracking
-    if [ -d "music" ]; then
-        git rm -r --cached music/ 2>/dev/null || true
-    fi
-
     git add .
     # Commit only if there are staged changes
     if ! git diff --cached --quiet; then
