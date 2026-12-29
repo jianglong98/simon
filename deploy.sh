@@ -4,21 +4,19 @@
 set -e
 
 # Configuration
-BUCKET="gs://simon.otalkie.com"
+# Hosting: Firebase Hosting (project dish-452018, see .firebaserc / firebase.json)
+# Custom domain: simon.otalkie.com (CNAME -> dish-452018.web.app)
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
 # Detect OS - important for correctly handling sed
 OS="$(uname)"
 
-# Check if gsutil is installed (Windows often uses gsutil.cmd)
-if command -v gsutil &> /dev/null; then
-    GSUTIL_CMD="gsutil"
-elif command -v gsutil.cmd &> /dev/null; then
-    GSUTIL_CMD="gsutil.cmd"
-else
-    echo "❌ Error: gsutil command not found. Please install the Google Cloud SDK and add it to your PATH."
-    exit 1 # Exit if gsutil is not found
+# Check if the Firebase CLI is installed
+if ! command -v firebase &> /dev/null; then
+    echo "❌ Error: firebase command not found. Install it with: npm install -g firebase-tools"
+    echo "   Then sign in once with: firebase login"
+    exit 1 # Exit if firebase is not found
 fi
 
 # 1. Sync with GitHub (Pull, Commit & Push updates)
@@ -31,7 +29,7 @@ if command -v git &> /dev/null && [ -d .git ]; then
 
     # Update README timestamp
     TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
-    
+
     # Handle sed differences between macOS (Darwin) and Linux/Windows (Git Bash)
     if [[ "$OS" == "Darwin" ]]; then
         sed -i '' "s/\*\*Last Updated:\*\* .*/\*\*Last Updated:\*\* $TIMESTAMP/" "$DIR/README.md"
@@ -50,25 +48,14 @@ if command -v git &> /dev/null && [ -d .git ]; then
     echo "✅ GitHub sync complete!"
 fi
 
-echo "🚀 Deploying simon.otalkie.com to $BUCKET..."
-
-# 2. Sync files (upload new/changed files, delete removed ones)
-# Added -c to compute checksums (slower but more accurate for cross-platform)
-# Exclude .git folder, .DS_Store, .sh scripts, README, and git config files
-$GSUTIL_CMD -m rsync -r -c -x "\.git.*|\.DS_Store|.*\.sh$|README\.md|\.gitignore|\.gitattributes" "$DIR" "$BUCKET"
-
-# 3. Ensure all files are publicly readable
-$GSUTIL_CMD iam ch allUsers:objectViewer "$BUCKET"
-
-# 4. Configure the bucket to serve index.html as the main page
-$GSUTIL_CMD web set -m index.html "$BUCKET"
+# 2. Deploy to Firebase Hosting
+# firebase.json controls what gets uploaded (public "." minus the ignore list).
+echo "🚀 Deploying simon.otalkie.com to Firebase Hosting..."
+firebase deploy --only hosting
 
 echo "✅ Deployment complete!"
 
 # Final message
 echo "🎉 Deployment process completed."
 echo "  - Website URL: https://simon.otalkie.com"
-echo "  - GCP Bucket: $BUCKET"
-
-#Give user some helpful advice
-echo "Make sure you have set up billing correctly for your GCP project."
+echo "  - Firebase Hosting: https://dish-452018.web.app"
